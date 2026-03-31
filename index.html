@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gravity Wells</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400&display=swap');
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #08080a;
+    --surface: #111114;
+    --border: #1a1a20;
+    --text-primary: #e8e8ec;
+    --text-secondary: #6e6e7a;
+    --text-tertiary: #3a3a44;
+    --accent: #6366f1;
+    --accent-dim: rgba(99, 102, 241, 0.12);
+    --attractor: #6366f1;
+    --repulsor: #f43f5e;
+    --neutral: #22d3ee;
+    --trail-opacity: 0.35;
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: 'Inter', -apple-system, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    cursor: crosshair;
+  }
+
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+  }
+
+  /* ─── HUD Layer ─── */
+  .hud {
+    position: fixed;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .hud-interactive {
+    pointer-events: auto;
+  }
+
+  /* ─── Top Bar ─── */
+  .top-bar {
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 28px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .brand-mark {
+    width: 8px; height: 8px;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 0 12px rgba(99, 102, 241, 0.4);
+    animation: pulse-brand 3s ease-in-out infinite;
+  }
+
+  @keyframes pulse-brand {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(0.85); }
+  }
+
+  .brand-text {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-primary);
+  }
+
+  .brand-sub {
+    font-size: 11px;
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    color: var(--text-tertiary);
+    margin-left: 12px;
+    padding-left: 12px;
+    border-left: 1px solid var(--border);
+  }
+
+  /* ─── Stats ─── */
+  .stats {
+    top: 20px; right: 28px;
+    display: flex;
+    gap: 24px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 300;
+    color: var(--text-tertiary);
+  }
+
+  .stat-value {
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
+
+  /* ─── Controls Panel ─── */
+  .controls {
+    bottom: 28px; left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .ctrl-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 10px 16px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    font-weight: 400;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+    letter-spacing: 0.01em;
+  }
+
+  .ctrl-btn:hover {
+    background: rgba(255,255,255,0.04);
+    color: var(--text-primary);
+  }
+
+  .ctrl-btn.active {
+    background: var(--accent-dim);
+    color: var(--accent);
+  }
+
+  .ctrl-btn svg {
+    width: 14px; height: 14px;
+    opacity: 0.7;
+  }
+
+  .ctrl-btn:hover svg { opacity: 1; }
+  .ctrl-btn.active svg { opacity: 1; }
+
+  .ctrl-divider {
+    width: 1px;
+    height: 24px;
+    background: var(--border);
+    margin: 0 4px;
+  }
+
+  /* ─── Mode Indicator ─── */
+  .mode-indicator {
+    bottom: 28px; right: 28px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 300;
+    color: var(--text-tertiary);
+    text-align: right;
+    line-height: 1.6;
+  }
+
+  .mode-indicator .mode-active {
+    color: var(--accent);
+  }
+
+  /* ─── Hint ─── */
+  .hint {
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    font-weight: 300;
+    color: var(--text-tertiary);
+    letter-spacing: 0.02em;
+    opacity: 1;
+    transition: opacity 1.5s ease;
+    text-align: center;
+  }
+
+  .hint.hidden { opacity: 0; pointer-events: none; }
+
+  .hint kbd {
+    display: inline-block;
+    padding: 2px 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-secondary);
+    margin: 0 2px;
+    vertical-align: 1px;
+  }
+
+  /* ─── Well tooltip ─── */
+  .well-tooltip {
+    position: fixed;
+    z-index: 20;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-secondary);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .well-tooltip.visible { opacity: 1; }
+
+  /* ─── Field Toggle ─── */
+  .field-legend {
+    bottom: 28px; left: 28px;
+    font-size: 11px;
+    font-weight: 300;
+    color: var(--text-tertiary);
+    line-height: 1.8;
+  }
+
+  .legend-dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: 1px;
+  }
+
+  /* ─── Time slider ─── */
+  .time-control {
+    top: 50%; right: 28px;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .time-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-tertiary);
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    letter-spacing: 0.05em;
+  }
+
+  .time-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    writing-mode: vertical-lr;
+    direction: rtl;
+    width: 3px;
+    height: 80px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: ns-resize;
+  }
+
+  .time-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px; height: 12px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: grab;
+    box-shadow: 0 0 8px rgba(99, 102, 241, 0.3);
+  }
+
+  .time-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-secondary);
+  }
+
+  /* ─── Subtle grid overlay ─── */
+  .grid-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.012) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.012) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* selection */
+  ::selection {
+    background: var(--accent-dim);
+    color: var(--accent);
+  }
+</style>
+</head>
+<body>
+
+<div class="grid-overlay"></div>
+
+<canvas id="canvas"></canvas>
+
+<!-- HUD: Top Bar -->
+<div class="hud top-bar">
+  <div class="brand">
+    <div class="brand-mark"></div>
+    <span class="brand-text">Gravity Wells</span>
+    <span class="brand-sub">N-body field simulation</span>
+  </div>
+</div>
+
+<div class="hud stats" id="stats">
+  <span>particles <span class="stat-value" id="stat-particles">0</span></span>
+  <span>wells <span class="stat-value" id="stat-wells">0</span></span>
+  <span>fps <span class="stat-value" id="stat-fps">60</span></span>
+  <span>captured <span class="stat-value" id="stat-captured">0</span></span>
+</div>
+
+<!-- HUD: Controls -->
+<div class="hud controls hud-interactive" id="controls">
+  <button class="ctrl-btn active" data-mode="attractor" title="Place Attractor Well">
+    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+      <circle cx="7" cy="7" r="5"/>
+      <line x1="7" y1="4" x2="7" y2="10"/>
+      <line x1="4" y1="7" x2="10" y2="7"/>
+    </svg>
+    Attractor
+  </button>
+  <button class="ctrl-btn" data-mode="repulsor" title="Place Repulsor Well">
+    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+      <circle cx="7" cy="7" r="5"/>
+      <line x1="4" y1="7" x2="10" y2="7"/>
+    </svg>
+    Repulsor
+  </button>
+  <button class="ctrl-btn" data-mode="vortex" title="Place Vortex Well">
+    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M7 2 C 10 2, 12 5, 10 7 C 8 9, 6 8, 7 6 C 8 4, 10 5, 9 7"/>
+    </svg>
+    Vortex
+  </button>
+  <div class="ctrl-divider"></div>
+  <button class="ctrl-btn" id="btn-field" title="Toggle Field Visualization">
+    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+      <circle cx="3" cy="3" r="1"/><circle cx="7" cy="3" r="1"/><circle cx="11" cy="3" r="1"/>
+      <circle cx="3" cy="7" r="1"/><circle cx="7" cy="7" r="1"/><circle cx="11" cy="7" r="1"/>
+      <circle cx="3" cy="11" r="1"/><circle cx="7" cy="11" r="1"/><circle cx="11" cy="11" r="1"/>
+    </svg>
+    Field
+  </button>
+  <button class="ctrl-btn" id="btn-trails" title="Toggle Particle Trails">
+    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M2 10 Q 5 2, 8 7 Q 10 10, 12 4"/>
+    </svg>
+    Trails
+  </button>
+  <div class="ctrl-divider"></div>
+  <button class="ctrl-btn" id="btn-burst" title="Emit Particle Burst">
+    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+      <line x1="7" y1="1" x2="7" y2="4"/><line x1="7" y1="10" x2="7" y2="13"/>
+      <line x1="1" y1="7" x2="4" y2="7"/><line x1="10" y1="7" x2="13" y2="7"/>
+      <line x1="3" y1="3" x2="5" y2="5"/><line x1="9" y1="9" x2="11" y2="11"/>
+      <line x1="11" y1="3" x2="9" y2="5"/><line x1="5" y1="9" x2="3" y2="11"/>
+    </svg>
+    Burst
+  </button>
+  <button class="ctrl-btn" id="btn-clear" title="Clear All">
+    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+      <line x1="3" y1="3" x2="11" y2="11"/><line x1="11" y1="3" x2="3" y2="11"/>
+    </svg>
+    Reset
+  </button>
+</div>
+
+<!-- Time Control -->
+<div class="hud time-control hud-interactive">
+  <span class="time-label">TIME</span>
+  <input type="range" class="time-slider" id="time-slider" min="0" max="200" value="100" orient="vertical">
+  <span class="time-value" id="time-value">1.0×</span>
+</div>
+
+<!-- Hint -->
+<div class="hud hint" id="hint">
+  Click anywhere to place a well · <kbd>Scroll</kbd> to adjust mass · <kbd>Drag</kbd> to move · <kbd>Double-click</kbd> to remove
+</div>
+
+<!-- Mode Indicator -->
+<div class="hud mode-indicator" id="mode-indicator">
+  mode <span class="mode-active">attractor</span>
+</div>
+
+<!-- Legend -->
+<div class="hud field-legend" id="field-legend" style="opacity:0; transition: opacity 0.3s ease;">
+  <span class="legend-dot" style="background: var(--attractor);"></span>attractor<br>
+  <span class="legend-dot" style="background: var(--repulsor);"></span>repulsor<br>
+  <span class="legend-dot" style="background: var(--neutral);"></span>vortex
+</div>
+
+<!-- Tooltip -->
+<div class="well-tooltip" id="tooltip"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ═══════════════════════════════════════════════
+  // CANVAS SETUP
+  // ═══════════════════════════════════════════════
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  let W, H, dpr;
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // ═══════════════════════════════════════════════
+  // STATE
+  // ═══════════════════════════════════════════════
+  const G = 800;                  // gravitational constant
+  const PARTICLE_CAP = 2400;
+  const TRAIL_LENGTH = 18;
+  const SOFTENING = 20;          // prevents singularity
+  const DAMPING = 0.9992;
+  const CAPTURE_RADIUS = 6;
+  const EMIT_RATE = 3;           // particles per frame from edges
+
+  let wells = [];
+  let particles = [];
+  let capturedCount = 0;
+  let timeScale = 1.0;
+  let showField = false;
+  let showTrails = true;
+  let currentMode = 'attractor';
+  let draggingWell = null;
+  let dragOffset = { x: 0, y: 0 };
+  let hintDismissed = false;
+  let mousePos = { x: -1000, y: -1000 };
+  let hoveredWell = null;
+  let fieldImageData = null;
+  let fieldNeedsUpdate = true;
+  let lastFieldUpdate = 0;
+
+  // FPS
+  let frameCount = 0;
+  let lastFpsTime = performance.now();
+  let currentFps = 60;
+
+  // ═══════════════════════════════════════════════
+  // WELL CLASS
+  // ═══════════════════════════════════════════════
+  class Well {
+    constructor(x, y, type = 'attractor') {
+      this.x = x;
+      this.y = y;
+      this.type = type;
+      this.mass = type === 'vortex' ? 40 : 60;
+      this.minMass = 10;
+      this.maxMass = 200;
+      this.radius = this.computeRadius();
+      this.birth = performance.now();
+      this.pulsePhase = Math.random() * Math.PI * 2;
+      this.captured = 0;
+    }
+
+    computeRadius() {
+      return 4 + (this.mass / 200) * 16;
+    }
+
+    getColor() {
+      if (this.type === 'attractor') return { r: 99, g: 102, b: 241 };
+      if (this.type === 'repulsor') return { r: 244, g: 63, b: 94 };
+      return { r: 34, g: 211, b: 238 };
+    }
+
+    getCSSColor() {
+      const c = this.getColor();
+      return `rgb(${c.r},${c.g},${c.b})`;
+    }
+
+    adjustMass(delta) {
+      this.mass = Math.max(this.minMass, Math.min(this.maxMass, this.mass + delta));
+      this.radius = this.computeRadius();
+      fieldNeedsUpdate = true;
+    }
+
+    containsPoint(px, py) {
+      const dx = px - this.x, dy = py - this.y;
+      return dx * dx + dy * dy < (this.radius + 12) * (this.radius + 12);
+    }
+
+    getForceSign() {
+      return this.type === 'repulsor' ? -1 : 1;
+    }
+  }
+
+  // ═══════════════════════════════════════════════
+  // PARTICLE CLASS
+  // ═══════════════════════════════════════════════
+  class Particle {
+    constructor(x, y, vx, vy) {
+      this.x = x;
+      this.y = y;
+      this.vx = vx;
+      this.vy = vy;
+      this.life = 1.0;
+      this.decay = 0.0003 + Math.random() * 0.0004;
+      this.trail = [];
+      this.baseAlpha = 0.4 + Math.random() * 0.35;
+      this.size = 1 + Math.random() * 1.2;
+      this.captured = false;
+      this.tint = { r: 200 + Math.random()*55, g: 200 + Math.random()*55, b: 210 + Math.random()*45 };
+    }
+
+    update(dt) {
+      if (this.captured) return;
+
+      // Apply gravity from all wells
+      for (let i = 0; i < wells.length; i++) {
+        const w = wells[i];
+        const dx = w.x - this.x;
+        const dy = w.y - this.y;
+        const distSq = dx * dx + dy * dy + SOFTENING * SOFTENING;
+        const dist = Math.sqrt(distSq);
+        const force = (G * w.mass) / distSq;
+        const sign = w.getForceSign();
+
+        if (w.type === 'vortex') {
+          // Tangential + slight radial attraction
+          const nx = dx / dist, ny = dy / dist;
+          const tangentX = -ny, tangentY = nx;
+          const radialForce = force * 0.3;
+          const tangentialForce = force * 0.85;
+          this.vx += (nx * radialForce + tangentX * tangentialForce) * dt;
+          this.vy += (ny * radialForce + tangentY * tangentialForce) * dt;
+        } else {
+          this.vx += sign * (dx / dist) * force * dt;
+          this.vy += sign * (dy / dist) * force * dt;
+        }
+
+        // Capture check (attractors and vortices only)
+        if (sign > 0 && dist < CAPTURE_RADIUS + w.radius * 0.3) {
+          this.captured = true;
+          this.life = 0;
+          w.captured++;
+          capturedCount++;
+          // Spawn micro-burst on capture
+          spawnCaptureBurst(this.x, this.y, w.getColor());
+          return;
+        }
+      }
+
+      // Damping
+      this.vx *= DAMPING;
+      this.vy *= DAMPING;
+
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+
+      // Trail
+      if (showTrails) {
+        this.trail.push({ x: this.x, y: this.y });
+        if (this.trail.length > TRAIL_LENGTH) this.trail.shift();
+      } else {
+        if (this.trail.length > 0) this.trail.length = 0;
+      }
+
+      this.life -= this.decay * dt;
+
+      // Out of bounds decay
+      const margin = 200;
+      if (this.x < -margin || this.x > W + margin || this.y < -margin || this.y > H + margin) {
+        this.life -= 0.02;
+      }
+    }
+  }
+
+  // Capture burst particles (ephemeral, no physics)
+  let captureBursts = [];
+  function spawnCaptureBurst(x, y, color) {
+    for (let i = 0; i < 6; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.5 + Math.random() * 2;
+      captureBursts.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1.0,
+        color
+      });
+    }
+  }
+
+  // ═══════════════════════════════════════════════
+  // PARTICLE EMISSION
+  // ═══════════════════════════════════════════════
+  function emitFromEdges(count) {
+    for (let i = 0; i < count; i++) {
+      if (particles.length >= PARTICLE_CAP) return;
+      const side = Math.floor(Math.random() * 4);
+      let x, y, vx, vy;
+      const speed = 0.3 + Math.random() * 0.8;
+      switch (side) {
+        case 0: x = Math.random() * W; y = -5; vx = (Math.random()-0.5)*speed; vy = speed; break;
+        case 1: x = W + 5; y = Math.random() * H; vx = -speed; vy = (Math.random()-0.5)*speed; break;
+        case 2: x = Math.random() * W; y = H + 5; vx = (Math.random()-0.5)*speed; vy = -speed; break;
+        case 3: x = -5; y = Math.random() * H; vx = speed; vy = (Math.random()-0.5)*speed; break;
+      }
+      particles.push(new Particle(x, y, vx, vy));
+    }
+  }
+
+  function emitBurst(cx, cy, count = 200) {
+    for (let i = 0; i < count; i++) {
+      if (particles.length >= PARTICLE_CAP) return;
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.5 + Math.random() * 3;
+      particles.push(new Particle(
+        cx + (Math.random()-0.5)*20,
+        cy + (Math.random()-0.5)*20,
+        Math.cos(angle) * speed,
+        Math.sin(angle) * speed
+      ));
+    }
+  }
+
+  // ═══════════════════════════════════════════════
+  // FIELD VISUALIZATION
+  // ═══════════════════════════════════════════════
+  const FIELD_RESOLUTION = 16;
+
+  function drawField() {
+    if (wells.length === 0) return;
+
+    const cols = Math.ceil(W / FIELD_RESOLUTION);
+    const rows = Math.ceil(H / FIELD_RESOLUTION);
+    const halfR = FIELD_RESOLUTION / 2;
+
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 0.8;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const px = c * FIELD_RESOLUTION + halfR;
+        const py = r * FIELD_RESOLUTION + halfR;
+        let fx = 0, fy = 0;
+
+        for (let w = 0; w < wells.length; w++) {
+          const well = wells[w];
+          const dx = well.x - px;
+          const dy = well.y - py;
+          const distSq = dx * dx + dy * dy + SOFTENING * SOFTENING;
+          const dist = Math.sqrt(distSq);
+          const force = (G * well.mass) / distSq;
+          const sign = well.getForceSign();
+
+          if (well.type === 'vortex') {
+            const nx = dx / dist, ny = dy / dist;
+            fx += (-ny * force * 0.85 + nx * force * 0.3);
+            fy += (nx * force * 0.85 + ny * force * 0.3);
+          } else {
+            fx += sign * (dx / dist) * force;
+            fy += sign * (dy / dist) * force;
+          }
+        }
+
+        const mag = Math.sqrt(fx * fx + fy * fy);
+        if (mag < 0.5) continue;
+
+        const clampMag = Math.min(mag, 80);
+        const len = 2 + (clampMag / 80) * (FIELD_RESOLUTION * 0.6);
+        const nx = fx / mag;
+        const ny = fy / mag;
+
+        const alpha = Math.min(0.5, clampMag / 120);
+        ctx.strokeStyle = `rgba(99,102,241,${alpha})`;
+        ctx.beginPath();
+        ctx.moveTo(px - nx * len * 0.3, py - ny * len * 0.3);
+        ctx.lineTo(px + nx * len * 0.7, py + ny * len * 0.7);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // ═══════════════════════════════════════════════
+  // RENDERING
+  // ═══════════════════════════════════════════════
+  function drawWells(t) {
+    for (let i = 0; i < wells.length; i++) {
+      const w = wells[i];
+      const color = w.getColor();
+      const age = Math.min(1, (t - w.birth) / 400);
+      const pulse = 1 + Math.sin(t * 0.002 + w.pulsePhase) * 0.12;
+
+      ctx.save();
+      ctx.translate(w.x, w.y);
+
+      // Outer glow
+      const glowR = w.radius * 3.5 * pulse * age;
+      const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, glowR);
+      glow.addColorStop(0, `rgba(${color.r},${color.g},${color.b},0.12)`);
+      glow.addColorStop(0.5, `rgba(${color.r},${color.g},${color.b},0.04)`);
+      glow.addColorStop(1, `rgba(${color.r},${color.g},${color.b},0)`);
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Influence ring
+      const ringR = w.radius * 6 * age;
+      ctx.strokeStyle = `rgba(${color.r},${color.g},${color.b},${0.06 * age})`;
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Second influence ring
+      const ring2R = w.radius * 10 * age;
+      ctx.strokeStyle = `rgba(${color.r},${color.g},${color.b},${0.025 * age})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, ring2R, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Core
+      const coreR = w.radius * pulse * age;
+      const core = ctx.createRadialGradient(0, 0, 0, 0, 0, coreR);
+      core.addColorStop(0, `rgba(${color.r},${color.g},${color.b},0.9)`);
+      core.addColorStop(0.6, `rgba(${color.r},${color.g},${color.b},0.3)`);
+      core.addColorStop(1, `rgba(${color.r},${color.g},${color.b},0)`);
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Inner bright point
+      ctx.fillStyle = `rgba(255,255,255,${0.7 * age})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Vortex spin indicator
+      if (w.type === 'vortex') {
+        ctx.strokeStyle = `rgba(${color.r},${color.g},${color.b},${0.2 * age})`;
+        ctx.lineWidth = 1;
+        const spinAngle = t * 0.003;
+        for (let a = 0; a < 3; a++) {
+          const baseAngle = spinAngle + (a * Math.PI * 2 / 3);
+          ctx.beginPath();
+          const armLen = w.radius * 3;
+          for (let s = 0; s <= 20; s++) {
+            const frac = s / 20;
+            const r = frac * armLen;
+            const angle = baseAngle + frac * 1.5;
+            const ax = Math.cos(angle) * r;
+            const ay = Math.sin(angle) * r;
+            if (s === 0) ctx.moveTo(ax, ay);
+            else ctx.lineTo(ax, ay);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // Hover ring
+      if (w === hoveredWell) {
+        ctx.strokeStyle = `rgba(${color.r},${color.g},${color.b},0.4)`;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(0, 0, w.radius + 8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawParticles() {
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      if (p.life <= 0) continue;
+
+      const alpha = p.baseAlpha * Math.min(1, p.life) * Math.min(1, (1 - p.life) * 8 + 0.8);
+
+      // Speed-based color shift toward well colors
+      let tr = p.tint.r, tg = p.tint.g, tb = p.tint.b;
+      const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+      if (speed > 2 && wells.length > 0) {
+        // Find nearest well
+        let minD = Infinity, nearW = null;
+        for (let w = 0; w < wells.length; w++) {
+          const dx = wells[w].x - p.x, dy = wells[w].y - p.y;
+          const d = dx*dx + dy*dy;
+          if (d < minD) { minD = d; nearW = wells[w]; }
+        }
+        if (nearW) {
+          const wc = nearW.getColor();
+          const t = Math.min(1, (speed - 2) / 6) * 0.5;
+          tr = tr + (wc.r - tr) * t;
+          tg = tg + (wc.g - tg) * t;
+          tb = tb + (wc.b - tb) * t;
+        }
+      }
+
+      // Trail
+      if (showTrails && p.trail.length > 1) {
+        ctx.beginPath();
+        ctx.moveTo(p.trail[0].x, p.trail[0].y);
+        for (let t = 1; t < p.trail.length; t++) {
+          ctx.lineTo(p.trail[t].x, p.trail[t].y);
+        }
+        ctx.strokeStyle = `rgba(${tr|0},${tg|0},${tb|0},${alpha * 0.2})`;
+        ctx.lineWidth = p.size * 0.6;
+        ctx.stroke();
+      }
+
+      // Particle dot
+      ctx.fillStyle = `rgba(${tr|0},${tg|0},${tb|0},${alpha})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.6 + Math.min(speed * 0.08, 0.6)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawCaptureBursts() {
+    for (let i = captureBursts.length - 1; i >= 0; i--) {
+      const b = captureBursts[i];
+      b.x += b.vx;
+      b.y += b.vy;
+      b.life -= 0.04;
+      if (b.life <= 0) { captureBursts.splice(i, 1); continue; }
+      ctx.fillStyle = `rgba(${b.color.r},${b.color.g},${b.color.b},${b.life * 0.6})`;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 1 + b.life, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // ═══════════════════════════════════════════════
+  // MAIN LOOP
+  // ═══════════════════════════════════════════════
+  let lastTime = performance.now();
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+
+    const rawDt = Math.min(now - lastTime, 50);
+    lastTime = now;
+    const dt = (rawDt / 16.667) * timeScale;
+
+    // FPS
+    frameCount++;
+    if (now - lastFpsTime > 500) {
+      currentFps = Math.round(frameCount / ((now - lastFpsTime) / 1000));
+      frameCount = 0;
+      lastFpsTime = now;
+    }
+
+    // Emit
+    if (wells.length > 0 && particles.length < PARTICLE_CAP) {
+      emitFromEdges(EMIT_RATE);
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      particles[i].update(dt);
+      if (particles[i].life <= 0 || particles[i].captured) {
+        particles.splice(i, 1);
+      }
+    }
+
+    // ── Render ──
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle background gradient around wells
+    for (let i = 0; i < wells.length; i++) {
+      const w = wells[i];
+      const c = w.getColor();
+      const r = w.mass * 3;
+      const bg = ctx.createRadialGradient(w.x, w.y, 0, w.x, w.y, r);
+      bg.addColorStop(0, `rgba(${c.r},${c.g},${c.b},0.02)`);
+      bg.addColorStop(1, `rgba(${c.r},${c.g},${c.b},0)`);
+      ctx.fillStyle = bg;
+      ctx.fillRect(w.x - r, w.y - r, r * 2, r * 2);
+    }
+
+    if (showField) drawField();
+    drawParticles();
+    drawWells(now);
+    drawCaptureBursts();
+
+    // ── HUD Update ──
+    document.getElementById('stat-particles').textContent = particles.length;
+    document.getElementById('stat-wells').textContent = wells.length;
+    document.getElementById('stat-fps').textContent = currentFps;
+    document.getElementById('stat-captured').textContent = capturedCount;
+  }
+
+  requestAnimationFrame(frame);
+
+  // ═══════════════════════════════════════════════
+  // INTERACTION
+  // ═══════════════════════════════════════════════
+  const tooltip = document.getElementById('tooltip');
+
+  function getWellAt(x, y) {
+    for (let i = wells.length - 1; i >= 0; i--) {
+      if (wells[i].containsPoint(x, y)) return wells[i];
+    }
+    return null;
+  }
+
+  canvas.addEventListener('mousedown', (e) => {
+    const x = e.clientX, y = e.clientY;
+    const well = getWellAt(x, y);
+
+    if (well) {
+      draggingWell = well;
+      dragOffset.x = x - well.x;
+      dragOffset.y = y - well.y;
+      return;
+    }
+
+    // Place new well
+    const w = new Well(x, y, currentMode);
+    wells.push(w);
+    fieldNeedsUpdate = true;
+    dismissHint();
+    // Initial burst around new well
+    emitBurst(x, y, 80);
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    mousePos.x = e.clientX;
+    mousePos.y = e.clientY;
+
+    if (draggingWell) {
+      draggingWell.x = e.clientX - dragOffset.x;
+      draggingWell.y = e.clientY - dragOffset.y;
+      fieldNeedsUpdate = true;
+      return;
+    }
+
+    const well = getWellAt(e.clientX, e.clientY);
+    hoveredWell = well;
+
+    if (well) {
+      tooltip.textContent = `${well.type} · mass ${well.mass.toFixed(0)} · captured ${well.captured}`;
+      tooltip.style.left = (e.clientX + 16) + 'px';
+      tooltip.style.top = (e.clientY - 10) + 'px';
+      tooltip.classList.add('visible');
+      canvas.style.cursor = 'grab';
+    } else {
+      tooltip.classList.remove('visible');
+      canvas.style.cursor = 'crosshair';
+    }
+  });
+
+  canvas.addEventListener('mouseup', () => {
+    if (draggingWell) {
+      canvas.style.cursor = 'crosshair';
+    }
+    draggingWell = null;
+  });
+
+  canvas.addEventListener('dblclick', (e) => {
+    const well = getWellAt(e.clientX, e.clientY);
+    if (well) {
+      // Remove well with burst
+      emitBurst(well.x, well.y, 60);
+      wells.splice(wells.indexOf(well), 1);
+      fieldNeedsUpdate = true;
+      if (hoveredWell === well) hoveredWell = null;
+      tooltip.classList.remove('visible');
+    }
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    const well = getWellAt(e.clientX, e.clientY);
+    if (well) {
+      e.preventDefault();
+      well.adjustMass(-e.deltaY * 0.15);
+    }
+  }, { passive: false });
+
+  // ═══════════════════════════════════════════════
+  // TOUCH SUPPORT
+  // ═══════════════════════════════════════════════
+  let touchStartTime = 0;
+  let lastTapTime = 0;
+
+  canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const touch = e.touches[0];
+    const x = touch.clientX, y = touch.clientY;
+    touchStartTime = performance.now();
+
+    const well = getWellAt(x, y);
+    if (well) {
+      // Double-tap detection
+      const now = performance.now();
+      if (now - lastTapTime < 300) {
+        emitBurst(well.x, well.y, 60);
+        wells.splice(wells.indexOf(well), 1);
+        fieldNeedsUpdate = true;
+        lastTapTime = 0;
+        return;
+      }
+      lastTapTime = now;
+      draggingWell = well;
+      dragOffset.x = x - well.x;
+      dragOffset.y = y - well.y;
+      return;
+    }
+    lastTapTime = performance.now();
+
+    const w = new Well(x, y, currentMode);
+    wells.push(w);
+    fieldNeedsUpdate = true;
+    dismissHint();
+    emitBurst(x, y, 80);
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (draggingWell && e.touches.length > 0) {
+      const touch = e.touches[0];
+      draggingWell.x = touch.clientX - dragOffset.x;
+      draggingWell.y = touch.clientY - dragOffset.y;
+      fieldNeedsUpdate = true;
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', () => {
+    draggingWell = null;
+  });
+
+  // ═══════════════════════════════════════════════
+  // UI CONTROLS
+  // ═══════════════════════════════════════════════
+  const modeBtns = document.querySelectorAll('[data-mode]');
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      modeBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentMode = btn.dataset.mode;
+      document.querySelector('#mode-indicator .mode-active').textContent = currentMode;
+    });
+  });
+
+  document.getElementById('btn-field').addEventListener('click', function() {
+    showField = !showField;
+    this.classList.toggle('active', showField);
+    document.getElementById('field-legend').style.opacity = showField ? '1' : '0';
+  });
+
+  document.getElementById('btn-trails').addEventListener('click', function() {
+    showTrails = !showTrails;
+    this.classList.toggle('active', showTrails);
+  });
+  // Initialize trails button as active
+  document.getElementById('btn-trails').classList.add('active');
+
+  document.getElementById('btn-burst').addEventListener('click', () => {
+    emitBurst(W / 2, H / 2, 300);
+  });
+
+  document.getElementById('btn-clear').addEventListener('click', () => {
+    wells = [];
+    particles = [];
+    captureBursts = [];
+    capturedCount = 0;
+    fieldNeedsUpdate = true;
+    hoveredWell = null;
+    tooltip.classList.remove('visible');
+  });
+
+  const timeSlider = document.getElementById('time-slider');
+  const timeValueEl = document.getElementById('time-value');
+  timeSlider.addEventListener('input', () => {
+    timeScale = timeSlider.value / 100;
+    timeValueEl.textContent = timeScale.toFixed(1) + '×';
+  });
+
+  function dismissHint() {
+    if (!hintDismissed) {
+      hintDismissed = true;
+      document.getElementById('hint').classList.add('hidden');
+    }
+  }
+
+  // ═══════════════════════════════════════════════
+  // KEYBOARD SHORTCUTS
+  // ═══════════════════════════════════════════════
+  document.addEventListener('keydown', (e) => {
+    switch(e.key) {
+      case '1': modeBtns[0].click(); break;
+      case '2': modeBtns[1].click(); break;
+      case '3': modeBtns[2].click(); break;
+      case 'f': document.getElementById('btn-field').click(); break;
+      case 't': document.getElementById('btn-trails').click(); break;
+      case ' ':
+        e.preventDefault();
+        document.getElementById('btn-burst').click();
+        break;
+      case 'r': document.getElementById('btn-clear').click(); break;
+    }
+  });
+
+  // ═══════════════════════════════════════════════
+  // SEED INITIAL STATE
+  // ═══════════════════════════════════════════════
+  // Place a starter attractor so the canvas isn't empty
+  setTimeout(() => {
+    const w1 = new Well(W * 0.35, H * 0.45, 'attractor');
+    w1.mass = 80;
+    w1.radius = w1.computeRadius();
+    const w2 = new Well(W * 0.65, H * 0.55, 'repulsor');
+    w2.mass = 50;
+    w2.radius = w2.computeRadius();
+    wells.push(w1, w2);
+    emitBurst(W * 0.5, H * 0.5, 300);
+  }, 300);
+
+})();
+</script>
+
+</body>
+</html>
